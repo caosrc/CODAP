@@ -929,21 +929,7 @@ export default function AreasRiscoMapa({
         >
         <div className="arm-panel-head">
           <div className="arm-head-mark" aria-hidden="true"><span /></div>
-          <div className="arm-head-copy">
-            <h2>
-              <button
-                type="button"
-                className="arm-head-copy-toggle"
-                aria-label={recolhido ? 'Expandir painel de áreas de risco' : 'Recolher painel de áreas de risco'}
-                aria-expanded={!recolhido}
-                data-testid="button-titulo-painel-riscos"
-                onClick={() => setRecolhido(value => !value)}
-              >
-                <span className="arm-eyebrow">DEFESA CIVIL · LAFAIETE</span>
-                <span>Áreas de risco</span>
-              </button>
-            </h2>
-          </div>
+          <h2 className="arm-panel-title-sr-only">Áreas de risco</h2>
           <button
             type="button"
             className={`arm-sound-toggle${alertaSonoroAtivo ? ' arm-sound-toggle-active' : ''}`}

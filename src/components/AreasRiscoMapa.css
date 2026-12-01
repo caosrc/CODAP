@@ -87,9 +87,16 @@
   border-bottom: 1px solid #f1b657;
 }
 
-.arm-head-copy {
-  min-width: 0;
-  flex: 1;
+.arm-panel-title-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .arm-eyebrow {
@@ -97,35 +104,6 @@
   font-size: 9px;
   font-weight: 800;
   letter-spacing: .13em;
-}
-
-.arm-head-copy h2 {
-  margin: 2px 0 0;
-  color: #f1f8fc;
-  font-size: 17px;
-  font-weight: 750;
-  letter-spacing: -.025em;
-  line-height: 1.2;
-}
-
-.arm-head-copy-toggle {
-  display: grid;
-  width: 100%;
-  min-width: 0;
-  gap: 2px;
-  padding: 0;
-  border: 0;
-  color: inherit;
-  background: transparent;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.arm-head-copy-toggle:focus-visible {
-  border-radius: 3px;
-  outline: 2px solid #8ce2ff;
-  outline-offset: 3px;
 }
 
 .arm-collapse {
@@ -1000,22 +978,6 @@
     display: none;
   }
 
-  .radar-page:not(.radar-tv) .radar-live-map-frame .arm-panel-recolhido .arm-head-copy,
-  .radar-page:not(.radar-tv) .radar-live-map-frame .arm-panel-recolhido .arm-head-copy h2 {
-    width: 100%;
-    text-align: center;
-  }
-
-  .radar-page:not(.radar-tv) .radar-live-map-frame .arm-panel-recolhido .arm-head-copy-toggle {
-    justify-items: center;
-    text-align: center;
-  }
-
-  .radar-page:not(.radar-tv) .radar-live-map-frame .arm-panel-recolhido .arm-eyebrow {
-    font-size: 7px;
-    letter-spacing: .04em;
-  }
-
   .radar-page:not(.radar-tv) .radar-live-map-frame .arm-panel:not(.arm-panel-recolhido) {
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -1028,10 +990,6 @@
     padding: 8px 10px;
   }
 
-  .radar-page:not(.radar-tv) .radar-live-map-frame .arm-head-copy h2 {
-    font-size: 16px;
-  }
-
   .radar-page:not(.radar-tv) .radar-live-map-frame .arm-collapse,
   .radar-page:not(.radar-tv) .radar-live-map-frame .arm-sound-toggle {
     min-width: 40px;
@@ -1039,7 +997,7 @@
   }
 
   .radar-page:not(.radar-tv) .radar-live-map-frame .arm-collapse {
-    display: none;
+    display: grid;
   }
 
   .radar-page:not(.radar-tv) .radar-live-map-frame .arm-summary {

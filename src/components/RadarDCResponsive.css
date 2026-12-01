@@ -6794,10 +6794,6 @@ body.radar-tv-active .radar-tv .arm-panel-tv .arm-eyebrow {
   font-size: clamp(8px, .55vw, 10px);
 }
 
-body.radar-tv-active .radar-tv .arm-panel-tv .arm-head-copy h2 {
-  font-size: clamp(14px, .95vw, 18px);
-}
-
 body.radar-tv-active .radar-tv .arm-panel-tv .arm-collapse {
   width: clamp(34px, 2.2vw, 40px);
   height: clamp(34px, 2.2vw, 40px);

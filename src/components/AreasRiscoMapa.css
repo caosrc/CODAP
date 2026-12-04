@@ -715,6 +715,19 @@
 .arm-kmz-import-selection .arm-field { margin: 0; }
 .arm-kmz-import-selection > span { color: #83ae91; }
 .arm-kmz-status { padding-top: 1px; }
+.arm-kmz-remove-references {
+  margin-top: 6px;
+  padding: 5px 8px;
+  border: 1px solid #357797;
+  border-radius: 5px;
+  color: #c0dce9;
+  background: #16354e;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+.arm-kmz-remove-references:hover { background: #20506b; }
+.arm-kmz-remove-references:focus-visible { outline: 2px solid #8ce2ff; outline-offset: 2px; }
 .arm-kmz-actions button:focus-visible,
 .arm-kmz-import-selection > button:focus-visible { outline: 2px solid #8ce2ff; outline-offset: 2px; }
 

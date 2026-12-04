@@ -4,7 +4,7 @@ import {
   validarCandidatosKml,
   type CandidatoPoligonoKmz,
 } from './areasRiscoKmzParser'
-import type { PoligonoKmzImportado } from './areasRiscoKmz'
+import type { LinhaKmzImportada, PoligonoKmzImportado, PoligonoKmzReferencia } from './areasRiscoKmz'
 
 const worker = self as unknown as DedicatedWorkerGlobalScope
 
@@ -18,8 +18,16 @@ worker.onmessage = async (event: MessageEvent<
       worker.postMessage({
         tipo: 'resultado',
         poligonos: resultado.poligonos,
+        linhas: resultado.linhas,
+        referencias: resultado.referencias,
         avisos: resultado.avisos,
-      } satisfies { tipo: 'resultado'; poligonos: PoligonoKmzImportado[]; avisos: string[] })
+      } satisfies {
+        tipo: 'resultado'
+        poligonos: PoligonoKmzImportado[]
+        linhas: LinhaKmzImportada[]
+        referencias: PoligonoKmzReferencia[]
+        avisos: string[]
+      })
     } catch (erro) {
       worker.postMessage({
         tipo: 'erro',

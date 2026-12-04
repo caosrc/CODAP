@@ -6,17 +6,21 @@ import {
   type GeometriaAreaRisco,
   type TipoAreaRisco,
 } from './areasRisco'
-import type { PoligonoKmzImportado } from './areasRiscoKmz'
+import type { LinhaKmzImportada, PoligonoKmzImportado, PoligonoKmzReferencia } from './areasRiscoKmz'
 
 const TAMANHO_MAXIMO_ARQUIVO = 20 * 1024 * 1024
 const TAMANHO_MAXIMO_KML = 50 * 1024 * 1024
-const MAXIMO_POLIGONOS = 500
+const MAXIMO_FEICOES = 500
 const MAXIMO_VERTICES = 10_000
 const MAXIMO_VERTICES_IMPORTACAO = 250_000
 
 interface PoligonoKmlCandidato {
   limitesExternos: string[]
   limitesInternos: string[]
+}
+
+interface LinhaKmlCandidata {
+  coordenadas: string
 }
 
 export interface CandidatoPoligonoKmz {
@@ -30,10 +34,13 @@ export interface CandidatoPoligonoKmz {
   referencia: string
   observacao?: string
   poligonos: PoligonoKmlCandidato[]
+  linhas: LinhaKmlCandidata[]
 }
 
 export interface ResultadoValidacaoKmz {
   poligonos: PoligonoKmzImportado[]
+  linhas: LinhaKmzImportada[]
+  referencias: PoligonoKmzReferencia[]
   avisos: string[]
 }
 
@@ -143,6 +150,71 @@ function lerCoordenadas(texto: string, rotulo: string): AnelAreaRisco {
   return pontos
 }
 
+function lerCoordenadasLinha(texto: string, rotulo: string): AnelAreaRisco {
+  const pontos: AnelAreaRisco = []
+  const tuplas = texto.trim().split(/\s+/).filter(Boolean)
+  if (tuplas.length < 2) throw new Error(`${rotulo}: a linha precisa ter pelo menos dois pontos.`)
+
+  for (const tupla of tuplas) {
+    const partes = tupla.split(',')
+    if (partes.length < 2 || partes.length > 3 || !partes[0].trim() || !partes[1].trim()) {
+      throw new Error(`${rotulo}: há uma coordenada malformada. Use longitude,latitude[,altitude].`)
+    }
+    const [lonTexto, latTexto, altitudeTexto] = partes
+    const longitude = Number(lonTexto)
+    const latitude = Number(latTexto)
+    if (
+      !Number.isFinite(latitude) || latitude < -90 || latitude > 90
+      || !Number.isFinite(longitude) || longitude < -180 || longitude > 180
+      || (altitudeTexto != null && altitudeTexto.trim() !== '' && !Number.isFinite(Number(altitudeTexto)))
+    ) {
+      throw new Error(`${rotulo}: há uma coordenada fora dos limites geográficos ou inválida.`)
+    }
+    pontos.push([latitude, longitude])
+    if (pontos.length > MAXIMO_VERTICES) {
+      throw new Error(`${rotulo}: a linha ultrapassa o limite de ${MAXIMO_VERTICES.toLocaleString('pt-BR')} pontos.`)
+    }
+  }
+
+  if (new Set(pontos.map(([latitude, longitude]) => `${latitude},${longitude}`)).size < 2) {
+    throw new Error(`${rotulo}: a linha precisa ter pelo menos dois pontos distintos.`)
+  }
+  return pontos
+}
+
+function lerAnelKmlParaReferencia(texto: string, rotulo: string): AnelAreaRisco {
+  const pontos: AnelAreaRisco = []
+  const tuplas = texto.trim().split(/\s+/).filter(Boolean)
+  if (tuplas.length === 0) throw new Error(`${rotulo}: o anel não contém coordenadas.`)
+  for (const tupla of tuplas) {
+    const partes = tupla.split(',')
+    if (partes.length < 2 || partes.length > 3 || !partes[0].trim() || !partes[1].trim()) {
+      throw new Error(`${rotulo}: há uma coordenada malformada. Use longitude,latitude[,altitude].`)
+    }
+    const longitude = Number(partes[0])
+    const latitude = Number(partes[1])
+    if (
+      !Number.isFinite(latitude) || latitude < -90 || latitude > 90
+      || !Number.isFinite(longitude) || longitude < -180 || longitude > 180
+      || (partes[2] != null && partes[2].trim() !== '' && !Number.isFinite(Number(partes[2])))
+    ) {
+      throw new Error(`${rotulo}: há uma coordenada fora dos limites geográficos ou inválida.`)
+    }
+    pontos.push([latitude, longitude])
+    if (pontos.length > MAXIMO_VERTICES) {
+      throw new Error(`${rotulo}: o anel ultrapassa o limite de ${MAXIMO_VERTICES.toLocaleString('pt-BR')} vértices.`)
+    }
+  }
+  const primeiro = pontos[0]
+  const ultimo = pontos[pontos.length - 1]
+  if (!primeiro || !ultimo || primeiro[0] !== ultimo[0] || primeiro[1] !== ultimo[1]) {
+    throw new Error(`${rotulo}: anel aberto; o primeiro e o último ponto precisam coincidir.`)
+  }
+  pontos.pop()
+  if (pontos.length < 3) throw new Error(`${rotulo}: o anel precisa ter pelo menos três vértices.`)
+  return pontos
+}
+
 function orientacao(a: CoordenadaAreaRisco, b: CoordenadaAreaRisco, c: CoordenadaAreaRisco) {
   return (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1])
 }
@@ -232,6 +304,18 @@ function lerPoligonoKml(polygon: PoligonoKmlCandidato, rotulo: string): AnelArea
     }
   }
   return [externo, ...internos]
+}
+
+function lerPoligonoKmlParaReferencia(polygon: PoligonoKmlCandidato, rotulo: string): AnelAreaRisco[] {
+  if (polygon.limitesExternos.length !== 1) {
+    throw new Error(`${rotulo}: cada polígono precisa ter exatamente um contorno externo.`)
+  }
+  return [
+    lerAnelKmlParaReferencia(polygon.limitesExternos[0], `${rotulo}, contorno externo`),
+    ...polygon.limitesInternos.map((coordenadas, indice) =>
+      lerAnelKmlParaReferencia(coordenadas, `${rotulo}, contorno interno ${indice + 1}`),
+    ),
+  ]
 }
 
 function metadadosDoPlacemark(placemark: Element) {
@@ -363,9 +447,10 @@ export function extrairCandidatosKml(conteudo: string): CandidatoPoligonoKmz[] {
     const referencia = metadado(dados, 'referencia', 'reference', 'local', 'nome_local', 'nome_area', 'endereco', 'address', 'bairro') || nome
     const observacao = metadado(dados, 'observacao', 'observation', 'notes', 'descricao', 'description', 'detalhe', 'complemento')
     const elementosPoligono = descendentesComNome(placemark, 'Polygon')
-    if (!elementosPoligono.length) continue
-    if (resultado.length >= MAXIMO_POLIGONOS) {
-      throw new Error(`O arquivo ultrapassa o limite de ${MAXIMO_POLIGONOS.toLocaleString('pt-BR')} áreas por importação.`)
+    const elementosLinha = descendentesComNome(placemark, 'LineString')
+    if (!elementosPoligono.length && !elementosLinha.length) continue
+    if (resultado.length >= MAXIMO_FEICOES) {
+      throw new Error(`O arquivo ultrapassa o limite de ${MAXIMO_FEICOES.toLocaleString('pt-BR')} feições por importação.`)
     }
 
     resultado.push({
@@ -383,31 +468,49 @@ export function extrairCandidatosKml(conteudo: string): CandidatoPoligonoKmz[] {
         limitesInternos: descendentesComNome(polygon, 'innerBoundaryIs')
           .map(limite => textoKml(limite, 'coordinates')),
       })),
+      linhas: elementosLinha.map(linha => ({
+        coordenadas: textoKml(linha, 'coordinates'),
+      })),
     })
   }
 
   if (!resultado.length) {
-    const totalLinhas = descendentesComNome(documento, 'LineString').length
-    if (totalLinhas > 0) {
-      throw new Error(`O arquivo contém ${totalLinhas} feição(ões) linear(es), mas nenhum polígono de área de risco.`)
-    }
-    throw new Error('Nenhum polígono válido foi encontrado no KMZ/KML.')
-  }
-  const totalLinhas = descendentesComNome(documento, 'LineString').length
-  if (totalLinhas > 0) {
-    resultado[0].avisos = [
-      `O arquivo também contém ${totalLinhas} feição(ões) linear(es); elas não são áreas de risco e não foram importadas.`,
-    ]
+    throw new Error('Nenhum polígono ou linha válida foi encontrado no KMZ/KML.')
   }
   return resultado
 }
 
 export function validarCandidatosKml(candidatos: CandidatoPoligonoKmz[]): ResultadoValidacaoKmz {
   const resultado: PoligonoKmzImportado[] = []
+  const linhas: LinhaKmzImportada[] = []
+  const referencias: PoligonoKmzReferencia[] = []
   const avisos = candidatos.flatMap(candidato => candidato.avisos ?? [])
   let totalVertices = 0
 
   for (const candidato of candidatos) {
+    for (let indice = 0; indice < candidato.linhas.length; indice++) {
+      let coordenadas: AnelAreaRisco
+      try {
+        coordenadas = lerCoordenadasLinha(
+          candidato.linhas[indice].coordenadas,
+          `“${candidato.nome}”, linha ${indice + 1}`,
+        )
+      } catch (erro) {
+        const motivo = erro instanceof Error ? erro.message : 'linha inválida.'
+        avisos.push(`${candidato.nome}, linha ${indice + 1}: ${motivo}`)
+        continue
+      }
+      totalVertices += coordenadas.length
+      if (totalVertices > MAXIMO_VERTICES_IMPORTACAO) {
+        throw new Error(`O arquivo ultrapassa o limite de ${MAXIMO_VERTICES_IMPORTACAO.toLocaleString('pt-BR')} vértices no total.`)
+      }
+      linhas.push({
+        nome: candidato.nome,
+        coordenadas,
+        atributos: candidato.atributos,
+      })
+    }
+
     const geometria: GeometriaAreaRisco = []
     for (let indice = 0; indice < candidato.poligonos.length; indice++) {
       try {
@@ -417,6 +520,26 @@ export function validarCandidatosKml(candidatos: CandidatoPoligonoKmz[]): Result
       } catch (erro) {
         const motivo = erro instanceof Error ? erro.message : 'contorno inválido.'
         avisos.push(`${candidato.nome}, polígono ${indice + 1}: ${motivo}`)
+        try {
+          const aneis = lerPoligonoKmlParaReferencia(
+            candidato.poligonos[indice],
+            `“${candidato.nome}”, polígono ${indice + 1}`,
+          )
+          totalVertices += aneis.reduce((total, anel) => total + anel.length, 0)
+          if (totalVertices > MAXIMO_VERTICES_IMPORTACAO) {
+            throw new Error(`O arquivo ultrapassa o limite de ${MAXIMO_VERTICES_IMPORTACAO.toLocaleString('pt-BR')} vértices no total.`)
+          }
+          referencias.push({
+            nome: candidato.poligonos.length > 1
+              ? `${candidato.nome} · contorno ${indice + 1}`
+              : candidato.nome,
+            geometria: [aneis],
+            atributos: candidato.atributos,
+            motivo,
+          })
+        } catch {
+          // Geometrias com coordenadas inválidas não são desenhadas no mapa.
+        }
       }
     }
     if (!geometria.length) continue
@@ -446,12 +569,12 @@ export function validarCandidatosKml(candidatos: CandidatoPoligonoKmz[]): Result
     })
   }
 
-  if (!resultado.length) {
+  if (!resultado.length && !linhas.length && !referencias.length) {
     const detalhes = avisos.slice(0, 4).join(' ')
     const restante = avisos.length > 4 ? ` Mais ${avisos.length - 4} aviso(s).` : ''
-    throw new Error(`Nenhum polígono válido foi encontrado no KMZ/KML. ${detalhes}${restante}`.trim())
+    throw new Error(`Nenhum polígono ou linha válida foi encontrado no KMZ/KML. ${detalhes}${restante}`.trim())
   }
-  return { poligonos: resultado, avisos }
+  return { poligonos: resultado, linhas, referencias, avisos }
 }
 
 export async function extrairKmlDoArquivo(

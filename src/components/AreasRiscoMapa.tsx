@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { Marker, Pane, Polygon, Popup, Tooltip, useMap } from 'react-leaflet'
+import { Marker, Pane, Polygon, Polyline, Popup, Tooltip, useMap } from 'react-leaflet'
 import L from 'leaflet'
 import ModalSenha from './ModalSenha'
 import './AreasRiscoMapa.css'
@@ -18,7 +18,13 @@ import {
   type GeometriaAreaRisco,
   type TipoAreaRisco,
 } from '../areasRisco'
-import { exportarPoligonosKmz, importarPoligonosKmz, type PoligonoKmzImportado } from '../areasRiscoKmz'
+import {
+  exportarPoligonosKmz,
+  importarPoligonosKmz,
+  type LinhaKmzImportada,
+  type PoligonoKmzImportado,
+  type PoligonoKmzReferencia,
+} from '../areasRiscoKmz'
 
 export interface AreasRiscoMapaProps {
   painelHost: HTMLDivElement | null
@@ -175,24 +181,34 @@ function criarRascunhoImportado(poligono: PoligonoKmzImportado, tipoFallback: Ti
 
 function EnquadrarPoligonosImportados({
   poligonos,
+  linhas,
+  referencias,
   versao,
 }: {
   poligonos: PoligonoKmzImportado[]
+  linhas: LinhaKmzImportada[]
+  referencias: PoligonoKmzReferencia[]
   versao: number
 }) {
   const mapa = useMap()
   useEffect(() => {
-    if (!poligonos.length || versao === 0) return
+    if ((!poligonos.length && !linhas.length && !referencias.length) || versao === 0) return
     const limites = L.latLngBounds([])
     for (const importado of poligonos) {
       for (const ponto of listarCoordenadasAreaRisco(importado.poligono)) limites.extend(ponto)
+    }
+    for (const linha of linhas) {
+      for (const ponto of linha.coordenadas) limites.extend(ponto)
+    }
+    for (const referencia of referencias) {
+      for (const ponto of listarCoordenadasAreaRisco(referencia.geometria)) limites.extend(ponto)
     }
     if (!limites.isValid()) return
     const frame = window.requestAnimationFrame(() => {
       mapa.fitBounds(limites, { padding: [48, 48], maxZoom: 16, animate: false })
     })
     return () => window.cancelAnimationFrame(frame)
-  }, [mapa, poligonos, versao])
+  }, [mapa, poligonos, linhas, referencias, versao])
   return null
 }
 
@@ -326,6 +342,60 @@ function PopupInformacaoKmz({
   )
 }
 
+function PopupInformacaoLinhaKmz({ importada }: { importada: LinhaKmzImportada }) {
+  const atributos = importada.atributos.filter(item => item.valor.trim())
+  return (
+    <Popup>
+      <div className="arm-popup">
+        <div className="arm-popup-title" style={{ color: '#087e9e' }}>{importada.nome}</div>
+        {importada.arquivo && <div>Arquivo: <strong>{importada.arquivo}</strong></div>}
+        {atributos.length > 0 && (
+          <>
+            <div className="arm-popup-notes"><strong>Informações do arquivo KMZ</strong></div>
+            <div className="arm-kmz-popup-attrs">
+              {atributos.map(({ campo, valor }, indice) => (
+                <div key={`${campo}-${indice}`}><strong>{rotuloAtributoKmz(campo)}:</strong> {valor}</div>
+              ))}
+            </div>
+          </>
+        )}
+        <div className="arm-popup-by">
+          Linha de referência com {importada.coordenadas.length} pontos · não será salva como área de risco
+        </div>
+      </div>
+    </Popup>
+  )
+}
+
+function PopupInformacaoContornoKmz({ referencia }: { referencia: PoligonoKmzReferencia }) {
+  const atributos = referencia.atributos.filter(item => item.valor.trim())
+  return (
+    <Popup>
+      <div className="arm-popup">
+        <div className="arm-popup-title" style={{ color: '#b4533c' }}>{referencia.nome}</div>
+        {referencia.arquivo && <div>Arquivo: <strong>{referencia.arquivo}</strong></div>}
+        <div className="arm-popup-notes">
+          <strong>Contorno exibido apenas para revisão</strong>
+          <div>{referencia.motivo}</div>
+        </div>
+        {atributos.length > 0 && (
+          <>
+            <div className="arm-popup-notes"><strong>Informações do arquivo KMZ</strong></div>
+            <div className="arm-kmz-popup-attrs">
+              {atributos.map(({ campo, valor }, indice) => (
+                <div key={`${campo}-${indice}`}><strong>{rotuloAtributoKmz(campo)}:</strong> {valor}</div>
+              ))}
+            </div>
+          </>
+        )}
+        <div className="arm-popup-by">
+          Este contorno não foi cadastrado. Revise a geometria antes de criar uma área de risco.
+        </div>
+      </div>
+    </Popup>
+  )
+}
+
 function PopupAreaRisco({
   area,
   cor,
@@ -420,6 +490,8 @@ export default function AreasRiscoMapa({
   const [portao, setPortao] = useState<GateAction | null>(null)
   const [localErro, setLocalErro] = useState('')
   const [poligonosImportados, setPoligonosImportados] = useState<PoligonoKmzImportado[]>([])
+  const [linhasKmzImportadas, setLinhasKmzImportadas] = useState<LinhaKmzImportada[]>([])
+  const [referenciasKmzImportadas, setReferenciasKmzImportadas] = useState<PoligonoKmzReferencia[]>([])
   const [poligonosImportadosConcluidos, setPoligonosImportadosConcluidos] = useState<Set<number>>(() => new Set())
   const [tiposImportados, setTiposImportados] = useState<TipoAreaRisco[]>([])
   const [poligonoImportadoSelecionado, setPoligonoImportadoSelecionado] = useState(0)
@@ -584,6 +656,8 @@ export default function AreasRiscoMapa({
     setMensagemKmz('Preparando a leitura do arquivo…')
     try {
       const poligonos: PoligonoKmzImportado[] = []
+      const linhas: LinhaKmzImportada[] = []
+      const referencias: PoligonoKmzReferencia[] = []
       const avisos: string[] = []
       for (let indice = 0; indice < arquivos.length; indice++) {
         const arquivo = arquivos[indice]
@@ -597,13 +671,54 @@ export default function AreasRiscoMapa({
             ...poligono,
             arquivo: arquivo.name,
           })))
+          linhas.push(...resultado.linhas.map(linha => ({
+            ...linha,
+            arquivo: arquivo.name,
+          })))
+          referencias.push(...resultado.referencias.map(referencia => ({
+            ...referencia,
+            arquivo: arquivo.name,
+          })))
           avisos.push(...resultado.avisos.map(aviso => `${arquivo.name}: ${aviso}`))
         } catch (erro) {
           avisos.push(`${arquivo.name}: ${erro instanceof Error ? erro.message : 'Não foi possível ler o arquivo.'}`)
         }
       }
+      if (!poligonos.length && !linhas.length && !referencias.length) {
+        setMensagemKmz(avisos.join(' · ') || 'Nenhum polígono ou linha válida foi encontrado nos arquivos.')
+        return
+      }
+
+      setLinhasKmzImportadas(linhas)
+      setReferenciasKmzImportadas(referencias)
+      setVersaoImportacao(versao => versao + 1)
+      setRecolhido(false)
+
       if (!poligonos.length) {
-        setMensagemKmz(avisos.join(' · ') || 'Nenhum polígono válido foi encontrado nos arquivos.')
+        setPoligonosImportados([])
+        setPoligonosImportadosConcluidos(new Set())
+        setTiposImportados([])
+        setPoligonoImportadoSelecionado(0)
+        setTipoBaseImportacao(null)
+        if (indiceImportacaoNoRascunho != null) {
+          setRascunho(null)
+          setIndiceImportacaoNoRascunho(null)
+          setEditandoId(null)
+        }
+        const resumoAvisos = avisos.length
+          ? ` Avisos: ${avisos.slice(0, 5).join(' · ')}${avisos.length > 5 ? ` · +${avisos.length - 5} aviso(s)` : ''}`
+          : ''
+        const resumoLinhas = linhas.length
+          ? `${linhas.length} linha(s) carregada(s) como referência no mapa.`
+          : ''
+        const resumoReferencias = referencias.length
+          ? `${referencias.length} contorno(s) com problemas exibido(s) sem preenchimento e sem cadastro.`
+          : ''
+        setMensagemKmz(
+          [resumoLinhas, resumoReferencias, 'Nenhuma área de risco será criada a partir de geometrias de referência.', resumoAvisos]
+            .filter(Boolean)
+            .join(' '),
+        )
         return
       }
 
@@ -614,15 +729,19 @@ export default function AreasRiscoMapa({
       setPoligonoImportadoSelecionado(0)
       setIndiceImportacaoNoRascunho(0)
       setTipoBaseImportacao(tipoBase)
-      setVersaoImportacao(versao => versao + 1)
       setRascunho(criarRascunhoImportado(poligonos[0], tipoBase))
       setEditandoId(null)
       setModoMapa(null)
-      setRecolhido(false)
+      const resumoLinhas = linhas.length
+        ? ` ${linhas.length} linha(s) adicional(is) carregada(s) como referência no mapa; não serão cadastradas como áreas de risco.`
+        : ''
+      const resumoReferencias = referencias.length
+        ? ` ${referencias.length} contorno(s) com problemas exibido(s) sem preenchimento para revisão; não podem ser cadastrados como estão.`
+        : ''
       const resumoAvisos = avisos.length
         ? ` Avisos (${avisos.length}): ${avisos.slice(0, 5).join(' · ')}${avisos.length > 5 ? ` · +${avisos.length - 5} aviso(s)` : ''}`
         : ''
-      setMensagemKmz(`${poligonos.length} área(s) com polígono carregada(s) no mapa. Revise e registre cada área.${resumoAvisos}`)
+      setMensagemKmz(`${poligonos.length} área(s) com polígono carregada(s) no mapa. Revise e registre cada área.${resumoLinhas}${resumoReferencias}${resumoAvisos}`)
     } catch (e) {
       setMensagemKmz(e instanceof Error ? e.message : 'Não foi possível ler o arquivo KMZ/KML.')
     } finally {
@@ -780,7 +899,12 @@ export default function AreasRiscoMapa({
 
   return (
     <>
-      <EnquadrarPoligonosImportados poligonos={poligonosImportados} versao={versaoImportacao} />
+      <EnquadrarPoligonosImportados
+        poligonos={poligonosImportados}
+        linhas={linhasKmzImportadas}
+        referencias={referenciasKmzImportadas}
+        versao={versaoImportacao}
+      />
       <InteracaoMapa
         modo={modoMapa}
         aoMarcar={(latitude, longitude) => {
@@ -796,6 +920,38 @@ export default function AreasRiscoMapa({
         }}
       />
       <Pane name="radarLiveRiskAreas" style={{ zIndex: 475 }}>
+        {linhasKmzImportadas.map((linha, indice) => (
+          <Polyline
+            key={`imported-line-${versaoImportacao}-${indice}`}
+            positions={linha.coordenadas}
+            pathOptions={{ color: '#10a6cf', weight: 5, opacity: 0.9 }}
+          >
+            <Tooltip sticky>
+              {linha.nome}{linha.arquivo ? ` · ${linha.arquivo}` : ''} · referência KMZ
+            </Tooltip>
+            <PopupInformacaoLinhaKmz importada={linha} />
+          </Polyline>
+        ))}
+        {referenciasKmzImportadas.flatMap((referencia, indice) => (
+          referencia.geometria.flatMap((poligono, indicePoligono) =>
+            poligono.map((anel, indiceAnel) => {
+              const primeiro = anel[0]
+              const fechado = primeiro ? [...anel, primeiro] : anel
+              return (
+                <Polyline
+                  key={`imported-reference-${versaoImportacao}-${indice}-${indicePoligono}-${indiceAnel}`}
+                  positions={fechado}
+                  pathOptions={{ color: '#e87954', weight: 4, opacity: 0.95, dashArray: '6 5' }}
+                >
+                  <Tooltip sticky>
+                    {referencia.nome}{referencia.arquivo ? ` · ${referencia.arquivo}` : ''} · precisa de revisão
+                  </Tooltip>
+                  <PopupInformacaoContornoKmz referencia={referencia} />
+                </Polyline>
+              )
+            }),
+          )
+        ))}
         {poligonosImportados.map((importado, indice) => {
           if (poligonosImportadosConcluidos.has(indice)) return null
           const tipo = tiposImportados[indice] ?? importado.tipo ?? tipoBaseImportacao ?? 'Encostas'
@@ -1046,6 +1202,20 @@ export default function AreasRiscoMapa({
               <div className="arm-kmz-status" role="status" data-testid="status-area-kmz">
                 {mensagemKmz}
               </div>
+            )}
+            {(linhasKmzImportadas.length > 0 || referenciasKmzImportadas.length > 0) && (
+              <button
+                type="button"
+                className="arm-kmz-remove-references"
+                onClick={() => {
+                  setLinhasKmzImportadas([])
+                  setReferenciasKmzImportadas([])
+                  setMensagemKmz('Geometrias de referência removidas do mapa.')
+                }}
+                data-testid="button-remover-referencias-kmz"
+              >
+                Remover geometrias de referência do mapa
+              </button>
             )}
             {carregando ? (
               <div className="arm-loading" role="status" data-testid="status-carregando-areas">

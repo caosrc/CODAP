@@ -7,6 +7,21 @@ import {
 } from './areasRisco'
 import type { CandidatoPoligonoKmz } from './areasRiscoKmzParser'
 
+export interface LinhaKmzImportada {
+  nome: string
+  arquivo?: string
+  coordenadas: AnelAreaRisco
+  atributos: Array<{ campo: string; valor: string }>
+}
+
+export interface PoligonoKmzReferencia {
+  nome: string
+  arquivo?: string
+  geometria: GeometriaAreaRisco
+  atributos: Array<{ campo: string; valor: string }>
+  motivo: string
+}
+
 export interface PoligonoKmzImportado {
   nome: string
   arquivo?: string
@@ -24,11 +39,19 @@ export interface PoligonoKmzImportado {
 type ImportacaoWorkerMensagem =
   | { tipo: 'progresso'; mensagem: string }
   | { tipo: 'kml'; conteudo: string }
-  | { tipo: 'resultado'; poligonos: PoligonoKmzImportado[]; avisos: string[] }
+  | {
+      tipo: 'resultado'
+      poligonos: PoligonoKmzImportado[]
+      linhas: LinhaKmzImportada[]
+      referencias: PoligonoKmzReferencia[]
+      avisos: string[]
+    }
   | { tipo: 'erro'; mensagem: string }
 
 export interface ResultadoImportacaoPoligonosKmz {
   poligonos: PoligonoKmzImportado[]
+  linhas: LinhaKmzImportada[]
+  referencias: PoligonoKmzReferencia[]
   avisos: string[]
 }
 
@@ -63,7 +86,12 @@ export function importarPoligonosKmz(
           })
       } else if (mensagem.tipo === 'resultado') {
         worker.terminate()
-        resolve({ poligonos: mensagem.poligonos, avisos: mensagem.avisos })
+        resolve({
+          poligonos: mensagem.poligonos,
+          linhas: mensagem.linhas,
+          referencias: mensagem.referencias,
+          avisos: mensagem.avisos,
+        })
       } else {
         worker.terminate()
         reject(new Error(mensagem.mensagem))

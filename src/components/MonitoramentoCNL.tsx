@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './MonitoramentoCNL.css'
 import { supabase, supabaseDisponivel } from '../supabaseClient'
+import { mostrarNotificacaoSegura } from '../pushNotifications'
 import type { EstacaoChuvaCentro } from './ChuvaCentro24h'
 
 export type EstacaoCNL = {
@@ -783,7 +784,7 @@ export default function MonitoramentoCNL({ onAbrirMapa }: Props) {
       alertaSonoroPendenteRef.current = true
     }
     if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-      new Notification(`Rio Bananeiras · ${rotuloNivel(estadoNivelAtual)}`, {
+      void mostrarNotificacaoSegura(`Rio Bananeiras · ${rotuloNivel(estadoNivelAtual)}`, {
         body: `Nível atual: ${formatarCota(leitura.valor)}. Cota de referência: ${formatarCota(cotaAtingida)}.`,
         tag: `cnl-nivel-${estadoNivelAtual}`,
       })

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { getAgenteLogado } from './Login'
 import { wsOn } from '../wsClient'
 import { supabase, supabaseDisponivel } from '../supabaseClient'
+import { mostrarNotificacaoSegura } from '../pushNotifications'
 
 interface NotificacaoRadar {
   id: string
@@ -112,7 +113,7 @@ export default function BannerRadarNotificacao() {
             localStorage.setItem(chaveDoDia, '1')
             novas.push({ ...base, tipo: 'eventoHoje' })
             if ('Notification' in window && Notification.permission === 'granted') {
-              new Notification('📅 Radar DC — evento hoje', {
+              void mostrarNotificacaoSegura('📅 Radar DC — evento hoje', {
                 body: `${base.hora || 'Horário não informado'} · ${base.texto}`,
                 tag: `radar-evento-dia-${base.id}-${hoje}`,
               })

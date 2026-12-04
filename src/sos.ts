@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { wsOn, wsSend, wsOnOpen } from './wsClient'
 import { getAgenteLogado } from './components/Login'
+import { mostrarNotificacaoSegura } from './pushNotifications'
 
 export interface SosMensagem {
   agente: string
@@ -251,21 +252,12 @@ async function mostrarNotificacaoSos(a: SosAlerta) {
     requireInteraction: true,
   }
 
-  async function disparar() {
-    try {
-      new Notification(titulo, opcoes)
-    } catch {
-      try {
-        const reg = await navigator.serviceWorker.ready
-        await reg.showNotification(titulo, opcoes)
-      } catch { /* ignore */ }
-    }
-  }
-
   if (Notification.permission === 'granted') {
-    disparar()
+    void mostrarNotificacaoSegura(titulo, opcoes)
   } else if (Notification.permission === 'default') {
-    Notification.requestPermission().then(p => { if (p === 'granted') disparar() })
+    Notification.requestPermission().then(p => {
+      if (p === 'granted') void mostrarNotificacaoSegura(titulo, opcoes)
+    })
   }
 }
 

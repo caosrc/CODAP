@@ -9,7 +9,7 @@ import { wsOn, wsAnunciarOnline } from './wsClient'
 import { supabase, supabaseDisponivel } from './supabaseClient'
 import { matApi } from './matApi'
 import { EVT_ROTA_RESGATE } from './sos'
-import { registrarPushSeNecessario, pedirPermissaoEInscrever, getStatusNotificacoes } from './pushNotifications'
+import { registrarPushSeNecessario, pedirPermissaoEInscrever, getStatusNotificacoes, mostrarNotificacaoSegura } from './pushNotifications'
 import AgentesOnline from './components/AgentesOnline'
 import BotaoSos from './components/BotaoSos'
 import BannerNotifSos from './components/BannerNotifSos'
@@ -543,27 +543,16 @@ export default function App() {
 
         if (empVencidos.length === 0 && campoVencidos.length === 0) return
 
-        async function dispararNotif(title: string, options: NotificationOptions) {
-          try {
-            new Notification(title, options)
-          } catch {
-            try {
-              const reg = await navigator.serviceWorker.ready
-              await reg.showNotification(title, options)
-            } catch { /* ignore */ }
-          }
-        }
-
         async function disparar() {
           for (const e of empVencidos) {
-            await dispararNotif('📦 Prazo vencido — Defesa Civil', {
+            await mostrarNotificacaoSegura('📦 Prazo vencido — Defesa Civil', {
               body: `${e.material_nome} emprestado a ${e.responsavel} está com prazo vencido.`,
               tag: `app-emp-prazo-${e.id}`,
               icon: '/icon-192.png',
             })
           }
           for (const c of campoVencidos) {
-            await dispararNotif('🚧 Recolha pendente — Defesa Civil', {
+            await mostrarNotificacaoSegura('🚧 Recolha pendente — Defesa Civil', {
               body: `${c.material_nome ?? 'Equipamento'} em campo atingiu o prazo de recolha.`,
               tag: `app-campo-prazo-${c.id}`,
               icon: '/icon-192.png',

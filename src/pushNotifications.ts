@@ -65,6 +65,36 @@ export function pushSuportado(): boolean {
   )
 }
 
+export async function mostrarNotificacaoSegura(
+  titulo: string,
+  opcoes: NotificationOptions
+): Promise<void> {
+  if (
+    typeof window === 'undefined' ||
+    !('Notification' in window) ||
+    Notification.permission !== 'granted'
+  ) return
+
+  if ('serviceWorker' in navigator) {
+    try {
+      const registro = await navigator.serviceWorker.getRegistration()
+      if (registro) {
+        await registro.showNotification(titulo, opcoes)
+        return
+      }
+    } catch (erro) {
+      console.warn('[Push] não foi possível exibir pelo service worker:', erro)
+    }
+  }
+
+  try {
+    new Notification(titulo, opcoes)
+  } catch (erro) {
+    // Alguns navegadores móveis proíbem o construtor e exigem um service worker.
+    console.warn('[Push] este navegador não permite notificações locais:', erro)
+  }
+}
+
 async function getServiceWorkerRegistration(): Promise<ServiceWorkerRegistration | null> {
   if (!('serviceWorker' in navigator)) return null
   try {

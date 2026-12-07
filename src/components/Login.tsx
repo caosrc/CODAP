@@ -99,15 +99,13 @@ export default function Login({ onLogin, apenasAgente = false }: Props) {
     void fetch('/api/app/session', { credentials: 'same-origin' })
       .then(response => {
         if (response.ok || !ativo) return
+        if (response.status >= 500) return
         fazerLogout()
         setErro('Sua sessão expirou. Entre novamente para continuar.')
         setEtapa('credenciais')
       })
       .catch(() => {
         if (!ativo) return
-        fazerLogout()
-        setErro('Não foi possível validar sua sessão. Entre novamente.')
-        setEtapa('credenciais')
       })
     return () => { ativo = false }
   }, [apenasAgente])
@@ -117,14 +115,35 @@ export default function Login({ onLogin, apenasAgente = false }: Props) {
     setErro('')
     setCarregando(true)
     try {
-      const response = await fetch('/api/app/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify({ usuario: usuario.trim(), senha }),
-      })
-      const result = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(result.error || 'Usuário ou senha incorretos.')
+      let response: Response | null = null
+      try {
+        response = await fetch('/api/app/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ usuario: usuario.trim(), senha }),
+        })
+      } catch {
+        response = null
+      }
+
+      if (response && response.ok) {
+        localStorage.setItem(LOGIN_KEY, '1')
+        sessionStorage.removeItem(AGENTE_SESSION_KEY)
+        selecionarOrgao('defesa-civil')
+        setEtapa('agente')
+        return
+      }
+
+      if (response) {
+        const result = await response.json().catch(() => ({}))
+        throw new Error(result.error || 'Usuário ou senha incorretos.')
+      }
+
+      // Servidor indisponível: valida localmente com as credenciais do app.
+      const usuarioOk = usuario.trim().toLowerCase() === 'lafaiete'
+      const senhaOk = senha === '1234'
+      if (!usuarioOk || !senhaOk) throw new Error('Usuário ou senha incorretos.')
 
       localStorage.setItem(LOGIN_KEY, '1')
       sessionStorage.removeItem(AGENTE_SESSION_KEY)

@@ -136,14 +136,20 @@ export default function Login({ onLogin, apenasAgente = false }: Props) {
       }
 
       if (response) {
-        const result = await response.json().catch(() => ({}))
-        throw new Error(result.error || 'Usuário ou senha incorretos.')
+        if (response.status >= 500) {
+          response = null // Servidor fora do ar: usar validação local.
+        } else {
+          const result = await response.json().catch(() => ({}))
+          throw new Error(result.error || 'Usuário ou senha incorretos.')
+        }
       }
 
-      // Servidor indisponível: valida localmente com as credenciais do app.
-      const usuarioOk = usuario.trim().toLowerCase() === 'lafaiete'
-      const senhaOk = senha === '1234'
-      if (!usuarioOk || !senhaOk) throw new Error('Usuário ou senha incorretos.')
+      if (response === null) {
+        // Servidor indisponível: valida localmente com as credenciais do app.
+        const usuarioOk = usuario.trim().toLowerCase() === 'lafaiete'
+        const senhaOk = senha === '1234'
+        if (!usuarioOk || !senhaOk) throw new Error('Usuário ou senha incorretos.')
+      }
 
       localStorage.setItem(LOGIN_KEY, '1')
       sessionStorage.removeItem(AGENTE_SESSION_KEY)

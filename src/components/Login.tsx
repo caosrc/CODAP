@@ -115,40 +115,21 @@ export default function Login({ onLogin, apenasAgente = false }: Props) {
     setErro('')
     setCarregando(true)
     try {
-      let response: Response | null = null
+      // Valida as credenciais do app localmente; o servidor é consultado
+      // apenas para registrar a sessão e não bloqueia o acesso se estiver fora.
+      const usuarioOk = usuario.trim().toLowerCase() === 'lafaiete'
+      const senhaOk = senha === '1234'
+      if (!usuarioOk || !senhaOk) throw new Error('Usuário ou senha incorretos.')
+
       try {
-        response = await fetch('/api/app/login', {
+        await fetch('/api/app/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'same-origin',
           body: JSON.stringify({ usuario: usuario.trim(), senha }),
         })
       } catch {
-        response = null
-      }
-
-      if (response && response.ok) {
-        localStorage.setItem(LOGIN_KEY, '1')
-        sessionStorage.removeItem(AGENTE_SESSION_KEY)
-        selecionarOrgao('defesa-civil')
-        setEtapa('agente')
-        return
-      }
-
-      if (response) {
-        if (response.status >= 500) {
-          response = null // Servidor fora do ar: usar validação local.
-        } else {
-          const result = await response.json().catch(() => ({}))
-          throw new Error(result.error || 'Usuário ou senha incorretos.')
-        }
-      }
-
-      if (response === null) {
-        // Servidor indisponível: valida localmente com as credenciais do app.
-        const usuarioOk = usuario.trim().toLowerCase() === 'lafaiete'
-        const senhaOk = senha === '1234'
-        if (!usuarioOk || !senhaOk) throw new Error('Usuário ou senha incorretos.')
+        // Servidor indisponível: segue o fluxo normalmente.
       }
 
       localStorage.setItem(LOGIN_KEY, '1')
